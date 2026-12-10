@@ -2,7 +2,10 @@
 <html lang="de" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="UNIT 01" />
   <title>UNIT 01 // TACTICAL OS</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -173,6 +176,15 @@
         </svg>
         <span id="battery-status">98%</span>
       </div>
+
+      <!-- API Key Settings Button -->
+      <button id="btn-api-key" class="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-black/60 border border-hudCyan/40 text-hudCyan hover:border-hudGreen hover:text-hudGreen transition active:scale-95" title="Gemini API-Key verwalten">
+        <span id="api-status-dot" class="w-2 h-2 rounded-full bg-hudAmber shadow-[0_0_6px_#ffb000]"></span>
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="text-[10px] font-bold">API</span>
+      </button>
 
       <!-- Web Audio Sound Toggle -->
       <button id="btn-sound" class="flex items-center gap-1 px-2.5 py-1.5 rounded bg-black/60 border border-emerald-500/40 text-emerald-300 hover:border-hudGreen hover:text-hudGreen transition active:scale-95" title="Sci-Fi Audio umschalten">
@@ -393,12 +405,71 @@
     </div>
   </div>
 
+  <!-- ================= API KEY SETTINGS MODAL ================= -->
+  <div id="api-key-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="hud-brackets w-full max-w-md bg-hudPanel border border-hudGreen/60 rounded-xl shadow-[0_0_30px_rgba(0,255,136,0.2)] overflow-hidden">
+      <div class="px-4 py-3 bg-black/60 border-b border-hudGreen/30 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] text-hudCyan tracking-widest">GEMINI AI-VISION // CONFIG</div>
+          <div class="text-sm font-bold text-hudGreen tracking-wider">API-KEY // LOKALER SPEICHER</div>
+        </div>
+        <button id="btn-close-api-modal" class="p-1.5 rounded-lg bg-black/50 border border-hudRed/50 text-hudRed hover:bg-hudRed/20 transition" title="Schließen">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-4 space-y-3.5 text-xs">
+        <!-- Optional hint banner when auto-opened -->
+        <div id="api-modal-hint" class="hidden p-2.5 rounded-lg bg-hudAmber/15 border border-hudAmber/50 text-hudAmber text-[11px] leading-relaxed">
+          Bitte gib zuerst deinen kostenlosen Gemini API-Key ein, um den KI-Scan zu starten.
+        </div>
+
+        <p class="text-[11px] text-emerald-200/80 leading-relaxed">
+          Der Key wird ausschließlich lokal im Browser (<code class="text-hudCyan">localStorage</code>) deines Geräts gespeichert und niemals an GitHub oder Dritte gesendet.
+        </p>
+
+        <div class="space-y-1.5">
+          <label for="api-key-input" class="block text-[10px] text-hudCyan tracking-wider font-semibold">GEMINI API-KEY</label>
+          <div class="relative flex items-center">
+            <input id="api-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="AIzaSy..." class="w-full bg-black/70 border border-hudGreen/40 focus:border-hudCyan focus:outline-none rounded-lg pl-3 pr-10 py-2.5 text-xs text-hudGreen placeholder-emerald-500/40 font-mono" />
+            <button id="btn-toggle-key-vis" type="button" class="absolute right-2 p-1.5 text-emerald-400/70 hover:text-hudCyan transition" title="Key anzeigen/verbergen">
+              <svg id="icon-eye-open" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg id="icon-eye-closed" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                <line x1="1" y1="1" x2="23" y2="23"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 pt-1">
+          <button id="btn-save-api-key" class="flex-1 py-2.5 px-3 rounded-lg bg-hudGreen/20 hover:bg-hudGreen/30 border border-hudGreen text-hudGreen font-bold tracking-wider transition active:scale-95">
+            SPEICHERN
+          </button>
+          <button id="btn-delete-api-key" class="py-2.5 px-3 rounded-lg bg-hudRed/15 hover:bg-hudRed/25 border border-hudRed/60 text-hudRed font-bold tracking-wider transition active:scale-95">
+            LÖSCHEN
+          </button>
+          <button id="btn-cancel-api-modal" class="py-2.5 px-3 rounded-lg bg-black/60 hover:bg-black/80 border border-emerald-500/30 text-emerald-300 font-semibold tracking-wider transition active:scale-95">
+            SCHLIESSEN
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= APPLICATION LOGIC ================= -->
   <script>
     (() => {
       // ==================== CONFIG & STATE ====================
-      const apiKey = ""; // Runtime-provided Gemini API key
-      const GEMINI_MODEL = "gemini-3-flash-preview";
+      const apiKey = ""; // Runtime-provided Gemini API key (leer lassen für GitHub!)
+      const API_KEY_STORAGE = "unit01_gemini_api_key";
+      const GEMINI_MODEL = "gemini-2.5-flash";
 
       const state = {
         mode: 'camera', // 'camera' | 'radar'
@@ -524,6 +595,96 @@
           showToast('Tactical Audio aktiviert', 'success');
         }
       });
+
+      // ==================== SECURE LOCAL API KEY MANAGEMENT ====================
+      const apiKeyModal = document.getElementById('api-key-modal');
+      const apiKeyInput = document.getElementById('api-key-input');
+      const apiStatusDot = document.getElementById('api-status-dot');
+      const apiModalHint = document.getElementById('api-modal-hint');
+
+      function getActiveApiKey() {
+        try {
+          const stored = (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+          if (stored) return stored;
+        } catch (e) {
+          // Ignore storage access issues
+        }
+        return (apiKey || '').trim();
+      }
+
+      function updateApiStatusDot() {
+        const hasKey = Boolean(getActiveApiKey());
+        if (hasKey) {
+          apiStatusDot.className = 'w-2 h-2 rounded-full bg-hudGreen shadow-[0_0_6px_#00ff88]';
+        } else {
+          apiStatusDot.className = 'w-2 h-2 rounded-full bg-hudAmber shadow-[0_0_6px_#ffb000]';
+        }
+      }
+
+      function openApiKeyModal(showHint = false) {
+        try {
+          apiKeyInput.value = localStorage.getItem(API_KEY_STORAGE) || '';
+        } catch (e) {
+          apiKeyInput.value = '';
+        }
+        apiKeyInput.type = 'password';
+        document.getElementById('icon-eye-open').classList.remove('hidden');
+        document.getElementById('icon-eye-closed').classList.add('hidden');
+        apiModalHint.classList.toggle('hidden', !showHint);
+        apiKeyModal.classList.remove('hidden');
+      }
+
+      function closeApiKeyModal() {
+        apiKeyModal.classList.add('hidden');
+      }
+
+      document.getElementById('btn-api-key').addEventListener('click', () => {
+        playTone(760, 0.05, 'sine', 0.03);
+        openApiKeyModal(false);
+      });
+      document.getElementById('btn-close-api-modal').addEventListener('click', closeApiKeyModal);
+      document.getElementById('btn-cancel-api-modal').addEventListener('click', closeApiKeyModal);
+      apiKeyModal.addEventListener('click', (e) => {
+        if (e.target === apiKeyModal) closeApiKeyModal();
+      });
+
+      document.getElementById('btn-toggle-key-vis').addEventListener('click', () => {
+        const isHidden = apiKeyInput.type === 'password';
+        apiKeyInput.type = isHidden ? 'text' : 'password';
+        document.getElementById('icon-eye-open').classList.toggle('hidden', isHidden);
+        document.getElementById('icon-eye-closed').classList.toggle('hidden', !isHidden);
+      });
+
+      document.getElementById('btn-save-api-key').addEventListener('click', () => {
+        const val = apiKeyInput.value.trim();
+        if (!val) {
+          showToast('Bitte gib einen gültigen API-Key ein', 'warn');
+          return;
+        }
+        try {
+          localStorage.setItem(API_KEY_STORAGE, val);
+          updateApiStatusDot();
+          closeApiKeyModal();
+          playLockSound();
+          showToast('API-Key lokal im Browser gespeichert', 'success');
+        } catch (e) {
+          showToast('Speichern fehlgeschlagen (Browser-Speicher blockiert)', 'error');
+        }
+      });
+
+      document.getElementById('btn-delete-api-key').addEventListener('click', () => {
+        try {
+          localStorage.removeItem(API_KEY_STORAGE);
+          apiKeyInput.value = '';
+          updateApiStatusDot();
+          playTone(420, 0.08, 'sawtooth', 0.03);
+          showToast('API-Key lokal gelöscht', 'info');
+        } catch (e) {
+          showToast('Löschen fehlgeschlagen', 'error');
+        }
+      });
+
+      updateApiStatusDot();
 
       // ==================== MODE SWITCHER ====================
       const viewCamera = document.getElementById('view-camera');
@@ -757,6 +918,20 @@
 
       async function performOpticalScan() {
         if (state.isScanning) return;
+
+        // Check for localStorage or injected API key before scanning
+        const activeKey = getActiveApiKey();
+        if (!activeKey) {
+          if (state.autoScan) {
+            state.autoScan = false;
+            document.getElementById('auto-scan-dot').className = 'w-2 h-2 rounded-full bg-slate-500';
+            clearInterval(state.autoScanTimer);
+          }
+          playTone(480, 0.08, 'triangle', 0.04);
+          openApiKeyModal(true);
+          return;
+        }
+
         const base64Img = captureCurrentFrameBase64();
         if (!base64Img) {
           showToast('Kamerabild wird noch geladen...', 'warn');
@@ -772,7 +947,7 @@
 
         const prompt = `Du bist ein Sci-Fi-Tactical-HUD-Scanner im Stil von Watch Dogs / Terminator.
 Analysiere das Bild und erkenne bis zu 4 markante Personen, Fahrzeuge oder Objekte.
-Gib für jedes Ziel die ungefähre Position in Prozent (x, y = obere linke Ecke 0-90, w, h = Breite/Höhe 10-80) an.
+Gib für jedes Ziel die Bounding-Box-Koordinaten im Bereich 0 bis 1000 an (ymin, xmin, ymax, xmax).
 Schreibe präzise, coole deutsche Details (z.B. Kleidung, Brille, Farbe, Fahrzeugtyp) und eine kurze, witzige taktische Dossier-Notiz auf Deutsch.`;
 
         const payload = {
@@ -796,14 +971,14 @@ Schreibe präzise, coole deutsche Details (z.B. Kleidung, Brille, Farbe, Fahrzeu
                       label: { type: 'STRING' },
                       category: { type: 'STRING', enum: ['PERSON', 'FAHRZEUG', 'OBJEKT'] },
                       details: { type: 'STRING' },
-                      x: { type: 'NUMBER' },
-                      y: { type: 'NUMBER' },
-                      w: { type: 'NUMBER' },
-                      h: { type: 'NUMBER' },
+                      ymin: { type: 'NUMBER' },
+                      xmin: { type: 'NUMBER' },
+                      ymax: { type: 'NUMBER' },
+                      xmax: { type: 'NUMBER' },
                       threat_level: { type: 'STRING', enum: ['NIEDRIG', 'MITTEL', 'UNBEKANNT'] },
                       dossier_note: { type: 'STRING' }
                     },
-                    required: ['label', 'category', 'details', 'x', 'y', 'w', 'h', 'threat_level', 'dossier_note']
+                    required: ['label', 'category', 'details', 'ymin', 'xmin', 'ymax', 'xmax', 'threat_level', 'dossier_note']
                   }
                 }
               },
@@ -813,7 +988,7 @@ Schreibe präzise, coole deutsche Details (z.B. Kleidung, Brille, Farbe, Fahrzeu
         };
 
         try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(activeKey)}`;
           const res = await fetchWithBackoff(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -836,7 +1011,7 @@ Schreibe präzise, coole deutsche Details (z.B. Kleidung, Brille, Farbe, Fahrzeu
         } catch (err) {
           document.getElementById('scan-status-text').textContent = 'FEHLER';
           document.getElementById('scan-status-text').className = 'text-hudRed';
-          showToast('KI-Scan fehlgeschlagen – bitte erneut versuchen', 'error');
+          showToast('KI-Scan fehlgeschlagen – API-Key prüfen oder erneut versuchen', 'error');
         } finally {
           state.isScanning = false;
           document.getElementById('scan-laser').classList.add('hidden');
@@ -849,10 +1024,15 @@ Schreibe präzise, coole deutsche Details (z.B. Kleidung, Brille, Farbe, Fahrzeu
         layer.innerHTML = '';
 
         targets.forEach((t, idx) => {
-          const x = Math.max(2, Math.min(85, t.x || 15));
-          const y = Math.max(8, Math.min(75, t.y || 20));
-          const w = Math.max(12, Math.min(90 - x, t.w || 25));
-          const h = Math.max(12, Math.min(85 - y, t.h || 25));
+          const xmin = Math.max(0, Math.min(950, t.xmin ?? 150));
+          const ymin = Math.max(0, Math.min(950, t.ymin ?? 200));
+          const xmax = Math.max(xmin + 60, Math.min(1000, t.xmax ?? xmin + 250));
+          const ymax = Math.max(ymin + 60, Math.min(1000, t.ymax ?? ymin + 250));
+
+          const x = xmin / 10;
+          const y = ymin / 10;
+          const w = (xmax - xmin) / 10;
+          const h = (ymax - ymin) / 10;
 
           const colorClass = t.category === 'PERSON'
             ? 'border-hudGreen text-hudGreen'
