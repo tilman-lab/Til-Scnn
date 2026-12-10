@@ -1,0 +1,1359 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>UNIT 01 // TACTICAL OS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            hudGreen: '#00ff88',
+            hudCyan: '#00e5ff',
+            hudAmber: '#ffb000',
+            hudRed: '#ff3355',
+            hudBg: '#05080a',
+            hudPanel: '#0a1116',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --hud-green: #00ff88;
+      --hud-cyan: #00e5ff;
+      --hud-amber: #ffb000;
+      --hud-red: #ff3355;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #05080a;
+      color: #d8f3e8;
+      font-family: 'JetBrains Mono', monospace;
+      overflow: hidden;
+      height: 100dvh;
+      width: 100vw;
+      user-select: none;
+    }
+
+    /* Subtle CRT scanline overlay */
+    .crt-overlay {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: linear-gradient(
+        rgba(18, 16, 16, 0) 50%,
+        rgba(0, 0, 0, 0.16) 50%
+      );
+      background-size: 100% 4px;
+      opacity: 0.45;
+    }
+
+    /* Tactical corner brackets */
+    .hud-brackets {
+      position: relative;
+    }
+    .hud-brackets::before,
+    .hud-brackets::after {
+      content: '';
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-color: rgba(0, 255, 136, 0.75);
+      pointer-events: none;
+    }
+    .hud-brackets::before {
+      top: 0;
+      left: 0;
+      border-top: 2px solid;
+      border-left: 2px solid;
+    }
+    .hud-brackets::after {
+      bottom: 0;
+      right: 0;
+      border-bottom: 2px solid;
+      border-right: 2px solid;
+    }
+
+    /* Scanning laser sweep animation */
+    @keyframes scanSweep {
+      0% { top: 0%; opacity: 0.1; }
+      10% { opacity: 0.95; }
+      90% { opacity: 0.95; }
+      100% { top: 100%; opacity: 0.1; }
+    }
+    .scan-laser {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #00ff88, #00e5ff, #00ff88, transparent);
+      box-shadow: 0 0 18px 4px rgba(0, 255, 136, 0.65);
+      animation: scanSweep 1.6s linear infinite;
+      z-index: 25;
+      pointer-events: none;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 10px rgba(0, 255, 136, 0.35), inset 0 0 10px rgba(0, 255, 136, 0.15); }
+      50% { box-shadow: 0 0 20px rgba(0, 229, 255, 0.65), inset 0 0 14px rgba(0, 229, 255, 0.25); }
+    }
+    .target-box {
+      animation: pulseGlow 2.2s ease-in-out infinite;
+    }
+
+    /* Custom slim scrollbar */
+    .hud-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .hud-scroll::-webkit-scrollbar-track {
+      background: rgba(0, 255, 136, 0.05);
+    }
+    .hud-scroll::-webkit-scrollbar-thumb {
+      background: rgba(0, 255, 136, 0.35);
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-[100dvh] w-screen bg-hudBg text-emerald-100 overflow-hidden">
+
+  <!-- CRT Scanlines -->
+  <div class="crt-overlay"></div>
+
+  <!-- Toast / Status Notification Banner (Replaces alert()) -->
+  <div id="toast-container" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- ================= TOP STATUS BAR ================= -->
+  <header class="shrink-0 z-40 bg-hudPanel/95 border-b border-hudGreen/30 px-3 py-2 flex items-center justify-between gap-2 backdrop-blur-md">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="w-2.5 h-2.5 rounded-full bg-hudGreen animate-pulse shadow-[0_0_8px_#00ff88] shrink-0"></span>
+      <div class="truncate">
+        <div class="text-xs sm:text-sm font-bold tracking-wider text-hudGreen leading-tight truncate">
+          UNIT 01 <span class="text-hudCyan">//</span> TACTICAL OS
+        </div>
+        <div id="live-clock" class="text-[10px] sm:text-xs text-emerald-300/80 tracking-widest leading-tight">
+          00:00:00.000
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3 shrink-0 text-[10px] sm:text-xs">
+      <!-- Network Status -->
+      <div class="hidden xs:flex sm:flex items-center gap-1 px-2 py-1 rounded bg-black/50 border border-hudCyan/30 text-hudCyan" title="Netzwerkstatus">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span id="net-status">ONLINE</span>
+      </div>
+
+      <!-- Battery Status -->
+      <div class="flex items-center gap-1 px-2 py-1 rounded bg-black/50 border border-hudGreen/30 text-hudGreen" title="Akkustatus">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <rect x="2" y="7" width="16" height="10" rx="2" ry="2"/>
+          <line x1="22" y1="11" x2="22" y2="13"/>
+        </svg>
+        <span id="battery-status">98%</span>
+      </div>
+
+      <!-- Web Audio Sound Toggle -->
+      <button id="btn-sound" class="flex items-center gap-1 px-2.5 py-1.5 rounded bg-black/60 border border-emerald-500/40 text-emerald-300 hover:border-hudGreen hover:text-hudGreen transition active:scale-95" title="Sci-Fi Audio umschalten">
+        <svg id="icon-sound-off" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+          <line x1="23" y1="9" x2="17" y2="15"/>
+          <line x1="17" y1="9" x2="23" y2="15"/>
+        </svg>
+        <svg id="icon-sound-on" class="w-3.5 h-3.5 hidden text-hudGreen" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        </svg>
+        <span class="hidden sm:inline text-[10px]">SFX</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= MAIN VIEWPORT ================= -->
+  <main class="relative flex-1 overflow-hidden flex flex-col">
+
+    <!-- ==================== MODE 1: KAMERA-SCAN ==================== -->
+    <section id="view-camera" class="flex-1 flex flex-col h-full w-full overflow-hidden">
+      <!-- Optical Feed Container -->
+      <div class="relative flex-1 bg-black overflow-hidden">
+        <!-- Live Camera Video -->
+        <video id="camera-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+
+        <!-- Simulated Cyberpunk Street Feed (Fallback / Toggle) -->
+        <canvas id="sim-camera-canvas" class="hidden absolute inset-0 w-full h-full object-cover"></canvas>
+
+        <!-- Frozen Frame Canvas -->
+        <canvas id="freeze-canvas" class="hidden absolute inset-0 w-full h-full object-cover"></canvas>
+
+        <!-- Hidden Capture Canvas for Gemini API -->
+        <canvas id="capture-canvas" class="hidden"></canvas>
+
+        <!-- Scanning Laser Beam (Visible during AI scan) -->
+        <div id="scan-laser" class="scan-laser hidden"></div>
+
+        <!-- Tactical HUD Overlay -->
+        <div class="pointer-events-none absolute inset-0 z-10 p-3 flex flex-col justify-between">
+          <!-- Top HUD Row -->
+          <div class="flex items-start justify-between text-[10px] sm:text-xs">
+            <div class="bg-black/55 backdrop-blur-sm border border-hudGreen/40 rounded px-2 py-1 space-y-0.5">
+              <div class="text-hudGreen font-semibold flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-hudRed animate-ping"></span>
+                OPTICAL SCAN // <span id="cam-source-badge" class="text-hudCyan">LIVE CAM</span>
+              </div>
+              <div class="text-emerald-300/75 text-[9px] sm:text-[10px]">
+                AI-VISION: GEMINI-3 // STATUS: <span id="scan-status-text" class="text-hudGreen">BEREIT</span>
+              </div>
+            </div>
+
+            <div class="bg-black/55 backdrop-blur-sm border border-hudCyan/40 rounded px-2 py-1 text-right text-[9px] sm:text-[10px] text-hudCyan">
+              <div>ZIELE: <span id="target-count" class="text-hudGreen font-bold">0</span></div>
+              <div id="freeze-badge" class="hidden text-hudAmber font-bold">FRAME EINGEFROREN</div>
+            </div>
+          </div>
+
+          <!-- Center Reticle / Crosshair -->
+          <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div class="relative w-32 h-32 sm:w-44 sm:h-44 opacity-45">
+              <div class="absolute top-0 left-0 w-5 h-5 border-t-2 border-l-2 border-hudGreen"></div>
+              <div class="absolute top-0 right-0 w-5 h-5 border-t-2 border-r-2 border-hudGreen"></div>
+              <div class="absolute bottom-0 left-0 w-5 h-5 border-b-2 border-l-2 border-hudGreen"></div>
+              <div class="absolute bottom-0 right-0 w-5 h-5 border-b-2 border-r-2 border-hudGreen"></div>
+              <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full border border-hudCyan"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic AI Bounding Boxes Layer -->
+        <div id="bbox-layer" class="absolute inset-0 z-20 pointer-events-none overflow-hidden"></div>
+
+        <!-- Floating Camera Controls (Right Side) -->
+        <div class="absolute right-3 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-2">
+          <button id="btn-flip-cam" class="p-2.5 rounded-lg bg-black/70 border border-hudCyan/40 text-hudCyan hover:bg-hudCyan/20 active:scale-95 transition backdrop-blur-md" title="Kamera wechseln">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M23 4v6h-6M1 20v-6h6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button id="btn-freeze-cam" class="p-2.5 rounded-lg bg-black/70 border border-hudGreen/40 text-hudGreen hover:bg-hudGreen/20 active:scale-95 transition backdrop-blur-md" title="Bild einfrieren (FREEZE)">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="6" y="4" width="4" height="16"/>
+              <rect x="14" y="4" width="4" height="16"/>
+            </svg>
+          </button>
+          <button id="btn-toggle-simcam" class="p-2.5 rounded-lg bg-black/70 border border-hudAmber/40 text-hudAmber hover:bg-hudAmber/20 active:scale-95 transition backdrop-blur-md text-[10px] font-bold" title="Simulierten Street-Feed umschalten">
+            SIM
+          </button>
+        </div>
+
+        <!-- Primary Scan Action Bar (Bottom of Video) -->
+        <div class="absolute bottom-3 left-3 right-3 z-30 flex items-center justify-center gap-2 sm:gap-3">
+          <button id="btn-scan-target" class="flex-1 max-w-xs py-3 px-4 rounded-xl bg-hudGreen/20 hover:bg-hudGreen/30 border-2 border-hudGreen text-hudGreen font-bold text-xs sm:text-sm tracking-wider shadow-[0_0_16px_rgba(0,255,136,0.35)] active:scale-95 transition flex items-center justify-center gap-2 backdrop-blur-md">
+            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9"/>
+              <line x1="12" y1="3" x2="12" y2="7"/>
+              <line x1="12" y1="17" x2="12" y2="21"/>
+              <line x1="3" y1="12" x2="7" y2="12"/>
+              <line x1="17" y1="12" x2="21" y2="12"/>
+            </svg>
+            <span id="btn-scan-label">ZIEL SCANNEN</span>
+          </button>
+
+          <button id="btn-auto-scan" class="py-3 px-3.5 rounded-xl bg-black/75 border border-hudCyan/40 text-hudCyan text-[11px] sm:text-xs font-semibold tracking-wide hover:border-hudCyan active:scale-95 transition backdrop-blur-md flex items-center gap-1.5">
+            <span id="auto-scan-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+            AUTO (6s)
+          </button>
+        </div>
+      </div>
+
+      <!-- Tactical Dossier Log Panel (Bottom) -->
+      <div class="shrink-0 h-36 sm:h-40 bg-hudPanel border-t border-hudGreen/30 flex flex-col">
+        <div class="px-3 py-1.5 bg-black/40 border-b border-hudGreen/20 flex items-center justify-between text-[10px] sm:text-xs">
+          <span class="text-hudCyan font-semibold tracking-wider">TACTICAL DOSSIER // ERKANNTES LOG</span>
+          <button id="btn-clear-log" class="text-emerald-400/70 hover:text-hudRed transition text-[10px]">LEEREN</button>
+        </div>
+        <div id="dossier-log" class="flex-1 overflow-y-auto hud-scroll p-2.5 space-y-2 text-xs">
+          <div class="text-emerald-300/60 text-[11px] italic">
+            &gt; System initialisiert. Richte die Kamera auf Personen, Fahrzeuge oder Objekte und tippe auf „ZIEL SCANNEN“.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MODE 2: SIGNAL-RADAR ==================== -->
+    <section id="view-radar" class="hidden flex-1 flex flex-col h-full w-full overflow-hidden bg-hudBg">
+      <!-- Filter & Control Bar -->
+      <div class="shrink-0 px-3 py-2 bg-hudPanel/90 border-b border-hudGreen/25 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button data-filter="WLAN" class="radar-filter-btn px-2.5 py-1 rounded text-[10px] sm:text-xs font-semibold border border-hudCyan bg-hudCyan/20 text-hudCyan transition active:scale-95">WLAN</button>
+          <button data-filter="BLUETOOTH" class="radar-filter-btn px-2.5 py-1 rounded text-[10px] sm:text-xs font-semibold border border-hudGreen bg-hudGreen/20 text-hudGreen transition active:scale-95">BLUETOOTH</button>
+          <button data-filter="MOBILFUNK" class="radar-filter-btn px-2.5 py-1 rounded text-[10px] sm:text-xs font-semibold border border-hudAmber bg-hudAmber/20 text-hudAmber transition active:scale-95">MOBILFUNK</button>
+          <button data-filter="SDR-FUNK" class="radar-filter-btn px-2.5 py-1 rounded text-[10px] sm:text-xs font-semibold border border-hudRed bg-hudRed/20 text-hudRed transition active:scale-95">SDR-FUNK</button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded bg-hudAmber/15 border border-hudAmber/40 text-hudAmber text-[9px] sm:text-[10px] font-bold tracking-wider" title="Browser erlauben keinen direkten Hardware-Zugriff auf WLAN/Mobilfunk/SDR – daher simulierte Umgebungssignale">
+            SIM-FEED
+          </span>
+          <button id="btn-real-bt" class="px-2.5 py-1 rounded bg-hudGreen/20 hover:bg-hudGreen/30 border border-hudGreen text-hudGreen text-[10px] sm:text-xs font-semibold transition active:scale-95 flex items-center gap-1">
+            <span>+ ECHTER BT-SCAN</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Radar Canvas + Target List Layout -->
+      <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
+        <!-- Interactive Radar Sweep Canvas -->
+        <div id="radar-container" class="relative flex-1 min-h-[260px] flex items-center justify-center p-2 overflow-hidden">
+          <canvas id="radar-canvas" class="block cursor-crosshair"></canvas>
+          <div class="pointer-events-none absolute top-2 left-3 text-[10px] text-hudGreen/80">
+            <div>RANGE: 100M</div>
+            <div>SWEEP: 360° LIVE</div>
+          </div>
+          <div class="pointer-events-none absolute bottom-2 right-3 text-[10px] text-hudCyan/80 text-right">
+            <div>SIGNALE: <span id="radar-signal-count" class="font-bold text-hudGreen">0</span></div>
+            <div>TIPPE AUF BLIP FÜR DOSSIER</div>
+          </div>
+        </div>
+
+        <!-- Compact Target List -->
+        <div class="shrink-0 h-44 md:h-full md:w-80 lg:w-96 bg-hudPanel border-t md:border-t-0 md:border-l border-hudGreen/25 flex flex-col">
+          <div class="px-3 py-1.5 bg-black/40 border-b border-hudGreen/20 flex items-center justify-between text-[10px] sm:text-xs">
+            <span class="text-hudGreen font-semibold tracking-wider">ERFASSTE SIGNALE</span>
+            <span class="text-emerald-400/60 text-[10px]">LIVE TELEMETRIE</span>
+          </div>
+          <div id="radar-target-list" class="flex-1 overflow-y-auto hud-scroll p-2 space-y-1.5"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= BOTTOM MODE SWITCHER ================= -->
+  <nav class="shrink-0 z-40 bg-hudPanel border-t border-hudGreen/35 px-3 py-2 flex items-center justify-center gap-3">
+    <button id="tab-camera" class="flex-1 max-w-[200px] py-2.5 px-3 rounded-xl border-2 border-hudGreen bg-hudGreen/15 text-hudGreen font-bold text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2 transition active:scale-95">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+        <circle cx="12" cy="13" r="4"/>
+      </svg>
+      KAMERA-SCAN
+    </button>
+
+    <button id="tab-radar" class="flex-1 max-w-[200px] py-2.5 px-3 rounded-xl border border-emerald-500/30 bg-black/40 text-emerald-300/75 hover:text-hudCyan hover:border-hudCyan/60 font-bold text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2 transition active:scale-95">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10"/>
+        <circle cx="12" cy="12" r="6"/>
+        <circle cx="12" cy="12" r="2"/>
+        <line x1="12" y1="12" x2="19" y2="5"/>
+      </svg>
+      SIGNAL-RADAR
+    </button>
+  </nav>
+
+  <!-- ================= SIGNAL DOSSIER MODAL ================= -->
+  <div id="dossier-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="hud-brackets w-full max-w-md bg-hudPanel border border-hudCyan/60 rounded-xl shadow-[0_0_30px_rgba(0,229,255,0.2)] overflow-hidden">
+      <div class="px-4 py-3 bg-black/60 border-b border-hudCyan/30 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] text-hudCyan tracking-widest">RF TELEMETRY // CLASSIFIED</div>
+          <div class="text-sm font-bold text-hudGreen tracking-wider">SIGNAL DOSSIER</div>
+        </div>
+        <button id="btn-close-dossier" class="p-1.5 rounded-lg bg-black/50 border border-hudRed/50 text-hudRed hover:bg-hudRed/20 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div id="dossier-modal-body" class="p-4 space-y-3 text-xs">
+        <!-- Dynamically populated -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= APPLICATION LOGIC ================= -->
+  <script>
+    (() => {
+      // ==================== CONFIG & STATE ====================
+      const apiKey = ""; // Runtime-provided Gemini API key
+      const GEMINI_MODEL = "gemini-3-flash-preview";
+
+      const state = {
+        mode: 'camera', // 'camera' | 'radar'
+        soundEnabled: false,
+        facingMode: 'environment',
+        stream: null,
+        isSimCam: false,
+        isFrozen: false,
+        isScanning: false,
+        autoScan: false,
+        autoScanTimer: null,
+        detectedTargets: [],
+        radarFilters: new Set(['WLAN', 'BLUETOOTH', 'MOBILFUNK', 'SDR-FUNK']),
+        radarAngle: 0,
+        selectedSignalId: null,
+        signals: []
+      };
+
+      // ==================== WEB AUDIO SFX ====================
+      let audioCtx = null;
+      function initAudio() {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }
+
+      function playTone(freq = 880, duration = 0.08, type = 'sine', volume = 0.05) {
+        if (!state.soundEnabled) return;
+        try {
+          initAudio();
+          if (!audioCtx) return;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + duration);
+        } catch (e) {
+          // Ignore audio errors
+        }
+      }
+
+      function playScanSound() {
+        playTone(620, 0.07, 'square', 0.03);
+        setTimeout(() => playTone(940, 0.1, 'sine', 0.04), 80);
+      }
+
+      function playLockSound() {
+        playTone(1180, 0.06, 'triangle', 0.05);
+        setTimeout(() => playTone(1480, 0.12, 'sine', 0.05), 70);
+      }
+
+      function playRadarPing() {
+        playTone(1320, 0.05, 'sine', 0.025);
+      }
+
+      // ==================== TOAST NOTIFICATIONS ====================
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const colors = {
+          info: 'border-hudCyan text-hudCyan bg-hudPanel/95',
+          success: 'border-hudGreen text-hudGreen bg-hudPanel/95',
+          warn: 'border-hudAmber text-hudAmber bg-hudPanel/95',
+          error: 'border-hudRed text-hudRed bg-hudPanel/95'
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto px-3 py-2 rounded-lg border text-xs shadow-lg backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+        el.textContent = `> ${message}`;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(-6px)';
+          setTimeout(() => el.remove(), 300);
+        }, 3400);
+      }
+
+      // ==================== TOP BAR: CLOCK, BATTERY, NETWORK ====================
+      const clockEl = document.getElementById('live-clock');
+      function updateClock() {
+        const now = new Date();
+        const pad = (n, l = 2) => String(n).padStart(l, '0');
+        clockEl.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.${pad(now.getMilliseconds(), 3)}`;
+        requestAnimationFrame(updateClock);
+      }
+      requestAnimationFrame(updateClock);
+
+      function updateNetwork() {
+        const netEl = document.getElementById('net-status');
+        netEl.textContent = navigator.onLine ? 'ONLINE' : 'OFFLINE';
+        netEl.className = navigator.onLine ? 'text-hudCyan' : 'text-hudRed';
+      }
+      window.addEventListener('online', updateNetwork);
+      window.addEventListener('offline', updateNetwork);
+      updateNetwork();
+
+      if (navigator.getBattery) {
+        navigator.getBattery().then(bat => {
+          const updateBat = () => {
+            const pct = Math.round(bat.level * 100);
+            document.getElementById('battery-status').textContent = `${pct}%${bat.charging ? '⚡' : ''}`;
+          };
+          updateBat();
+          bat.addEventListener('levelchange', updateBat);
+          bat.addEventListener('chargingchange', updateBat);
+        }).catch(() => {});
+      }
+
+      document.getElementById('btn-sound').addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        document.getElementById('icon-sound-off').classList.toggle('hidden', state.soundEnabled);
+        document.getElementById('icon-sound-on').classList.toggle('hidden', !state.soundEnabled);
+        if (state.soundEnabled) {
+          initAudio();
+          playLockSound();
+          showToast('Tactical Audio aktiviert', 'success');
+        }
+      });
+
+      // ==================== MODE SWITCHER ====================
+      const viewCamera = document.getElementById('view-camera');
+      const viewRadar = document.getElementById('view-radar');
+      const tabCamera = document.getElementById('tab-camera');
+      const tabRadar = document.getElementById('tab-radar');
+
+      function switchMode(newMode) {
+        state.mode = newMode;
+        playTone(720, 0.05, 'sine', 0.03);
+        if (newMode === 'camera') {
+          viewCamera.classList.remove('hidden');
+          viewRadar.classList.add('hidden');
+          tabCamera.className = 'flex-1 max-w-[200px] py-2.5 px-3 rounded-xl border-2 border-hudGreen bg-hudGreen/15 text-hudGreen font-bold text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2 transition active:scale-95';
+          tabRadar.className = 'flex-1 max-w-[200px] py-2.5 px-3 rounded-xl border border-emerald-500/30 bg-black/40 text-emerald-300/75 hover:text-hudCyan hover:border-hudCyan/60 font-bold text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2 transition active:scale-95';
+        } else {
+          viewCamera.classList.add('hidden');
+          viewRadar.classList.remove('hidden');
+          tabRadar.className = 'flex-1 max-w-[200px] py-2.5 px-3 rounded-xl border-2 border-hudCyan bg-hudCyan/15 text-hudCyan font-bold text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2 transition active:scale-95';
+          tabCamera.className = 'flex-1 max-w-[200px] py-2.5 px-3 rounded-xl border border-emerald-500/30 bg-black/40 text-emerald-300/75 hover:text-hudGreen hover:border-hudGreen/60 font-bold text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2 transition active:scale-95';
+          resizeRadarCanvas();
+        }
+      }
+
+      tabCamera.addEventListener('click', () => switchMode('camera'));
+      tabRadar.addEventListener('click', () => switchMode('radar'));
+
+      // ==================== CAMERA & SIMULATED STREET FEED ====================
+      const videoEl = document.getElementById('camera-video');
+      const simCanvas = document.getElementById('sim-camera-canvas');
+      const freezeCanvas = document.getElementById('freeze-canvas');
+      const captureCanvas = document.getElementById('capture-canvas');
+      const camSourceBadge = document.getElementById('cam-source-badge');
+
+      async function startCamera() {
+        stopCamera();
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: state.facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          });
+          state.stream = stream;
+          state.isSimCam = false;
+          videoEl.srcObject = stream;
+          videoEl.classList.remove('hidden');
+          simCanvas.classList.add('hidden');
+          camSourceBadge.textContent = state.facingMode === 'environment' ? 'REAR CAM' : 'FRONT CAM';
+        } catch (err) {
+          enableSimCam();
+          showToast('Kein Kamerazugriff – Simulierter Street-Feed aktiv', 'warn');
+        }
+      }
+
+      function stopCamera() {
+        if (state.stream) {
+          state.stream.getTracks().forEach(t => t.stop());
+          state.stream = null;
+        }
+      }
+
+      function enableSimCam() {
+        stopCamera();
+        state.isSimCam = true;
+        videoEl.classList.add('hidden');
+        simCanvas.classList.remove('hidden');
+        camSourceBadge.textContent = 'SIM-FEED';
+      }
+
+      // Animated Cyberpunk Street Simulation (Fallback / Test Feed)
+      let simT = 0;
+      function drawSimCam() {
+        if (state.isSimCam && !state.isFrozen && state.mode === 'camera') {
+          const rect = simCanvas.parentElement.getBoundingClientRect();
+          if (simCanvas.width !== Math.floor(rect.width) || simCanvas.height !== Math.floor(rect.height)) {
+            simCanvas.width = Math.max(320, Math.floor(rect.width));
+            simCanvas.height = Math.max(240, Math.floor(rect.height));
+          }
+          const ctx = simCanvas.getContext('2d');
+          const w = simCanvas.width;
+          const h = simCanvas.height;
+          simT += 0.015;
+
+          // Night sky gradient
+          const grad = ctx.createLinearGradient(0, 0, 0, h);
+          grad.addColorStop(0, '#070d14');
+          grad.addColorStop(0.55, '#0d1b2a');
+          grad.addColorStop(1, '#121820');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+
+          // City skyline silhouettes
+          ctx.fillStyle = '#081018';
+          const buildings = [0.05, 0.16, 0.28, 0.42, 0.56, 0.72, 0.85];
+          buildings.forEach((bx, i) => {
+            const bw = w * 0.12;
+            const bh = h * (0.3 + ((i * 19) % 25) / 100);
+            ctx.fillRect(bx * w, h * 0.55 - bh, bw, bh);
+            // Glowing windows
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(0,229,255,0.28)' : 'rgba(255,176,0,0.25)';
+            for (let wy = h * 0.55 - bh + 12; wy < h * 0.52; wy += 16) {
+              for (let wx = bx * w + 8; wx < bx * w + bw - 10; wx += 14) {
+                if ((wx + wy + i) % 3 !== 0) ctx.fillRect(wx, wy, 6, 8);
+              }
+            }
+            ctx.fillStyle = '#081018';
+          });
+
+          // Street & crosswalk
+          ctx.fillStyle = '#151c24';
+          ctx.fillRect(0, h * 0.55, w, h * 0.45);
+          ctx.fillStyle = 'rgba(255,255,255,0.2)';
+          for (let i = 0; i < 6; i++) {
+            ctx.fillRect(w * 0.15 + i * (w * 0.13), h * 0.74, w * 0.08, h * 0.06);
+          }
+
+          // Moving simulated vehicle (Cyber SUV)
+          const carX = ((simT * 90) % (w + 220)) - 180;
+          const carY = h * 0.59;
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(carX, carY, 130, 42);
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(carX + 20, carY - 20, 82, 24);
+          ctx.fillStyle = '#00e5ff'; // Headlights
+          ctx.fillRect(carX + 122, carY + 12, 10, 8);
+          ctx.fillStyle = '#ff3355'; // Taillights
+          ctx.fillRect(carX, carY + 12, 8, 8);
+          // Wheels
+          ctx.fillStyle = '#05080a';
+          ctx.beginPath();
+          ctx.arc(carX + 28, carY + 42, 13, 0, Math.PI * 2);
+          ctx.arc(carX + 102, carY + 42, 13, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Moving simulated pedestrian
+          const pedX = w - (((simT * 42) % (w + 100)) - 50);
+          const pedY = h * 0.68;
+          ctx.fillStyle = '#00ff88';
+          ctx.beginPath();
+          ctx.arc(pedX, pedY - 34, 9, 0, Math.PI * 2); // Head
+          ctx.fill();
+          ctx.fillStyle = '#1d4ed8'; // Blue jacket
+          ctx.fillRect(pedX - 11, pedY - 23, 22, 32);
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 4;
+          const legSwing = Math.sin(simT * 8) * 9;
+          ctx.beginPath();
+          ctx.moveTo(pedX - 4, pedY + 9);
+          ctx.lineTo(pedX - 4 + legSwing, pedY + 34);
+          ctx.moveTo(pedX + 4, pedY + 9);
+          ctx.lineTo(pedX + 4 - legSwing, pedY + 34);
+          ctx.stroke();
+        }
+        requestAnimationFrame(drawSimCam);
+      }
+      requestAnimationFrame(drawSimCam);
+
+      // Camera Controls
+      document.getElementById('btn-flip-cam').addEventListener('click', () => {
+        playTone(840, 0.05, 'sine', 0.03);
+        state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+        if (state.isFrozen) toggleFreeze();
+        startCamera();
+      });
+
+      document.getElementById('btn-toggle-simcam').addEventListener('click', () => {
+        playTone(680, 0.06, 'square', 0.03);
+        if (state.isFrozen) toggleFreeze();
+        if (state.isSimCam) {
+          startCamera();
+        } else {
+          enableSimCam();
+          showToast('Simulierter Street-Feed aktiviert', 'info');
+        }
+      });
+
+      function toggleFreeze() {
+        state.isFrozen = !state.isFrozen;
+        const freezeBadge = document.getElementById('freeze-badge');
+        const btnFreeze = document.getElementById('btn-freeze-cam');
+        if (state.isFrozen) {
+          const source = state.isSimCam ? simCanvas : videoEl;
+          const w = state.isSimCam ? simCanvas.width : (videoEl.videoWidth || 640);
+          const h = state.isSimCam ? simCanvas.height : (videoEl.videoHeight || 480);
+          freezeCanvas.width = w;
+          freezeCanvas.height = h;
+          freezeCanvas.getContext('2d').drawImage(source, 0, 0, w, h);
+          freezeCanvas.classList.remove('hidden');
+          freezeBadge.classList.remove('hidden');
+          btnFreeze.classList.add('border-hudAmber', 'text-hudAmber', 'bg-hudAmber/20');
+          playTone(500, 0.07, 'triangle', 0.04);
+        } else {
+          freezeCanvas.classList.add('hidden');
+          freezeBadge.classList.add('hidden');
+          btnFreeze.classList.remove('border-hudAmber', 'text-hudAmber', 'bg-hudAmber/20');
+          playTone(750, 0.07, 'triangle', 0.04);
+        }
+      }
+      document.getElementById('btn-freeze-cam').addEventListener('click', toggleFreeze);
+
+      // ==================== GEMINI AI OPTICAL SCAN ====================
+      async function fetchWithBackoff(url, options, maxRetries = 4) {
+        let delay = 1000;
+        for (let i = 0; i < maxRetries; i++) {
+          const response = await fetch(url, options);
+          if (response.ok) return response;
+          if (response.status === 429 || response.status >= 500) {
+            await new Promise(r => setTimeout(r, delay));
+            delay *= 2;
+            continue;
+          }
+          throw new Error(`HTTP ${response.status}`);
+        }
+        throw new Error('Zeitüberschreitung bei der KI-Anfrage');
+      }
+
+      function captureCurrentFrameBase64() {
+        const source = state.isFrozen ? freezeCanvas : (state.isSimCam ? simCanvas : videoEl);
+        const srcW = state.isFrozen ? freezeCanvas.width : (state.isSimCam ? simCanvas.width : videoEl.videoWidth);
+        const srcH = state.isFrozen ? freezeCanvas.height : (state.isSimCam ? simCanvas.height : videoEl.videoHeight);
+        if (!srcW || !srcH) return null;
+
+        // Downscale to max 768px for fast, crisp Gemini analysis
+        const maxDim = 768;
+        const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+        captureCanvas.width = Math.round(srcW * scale);
+        captureCanvas.height = Math.round(srcH * scale);
+        const ctx = captureCanvas.getContext('2d');
+        ctx.drawImage(source, 0, 0, captureCanvas.width, captureCanvas.height);
+        return captureCanvas.toDataURL('image/jpeg', 0.78).split(',')[1];
+      }
+
+      async function performOpticalScan() {
+        if (state.isScanning) return;
+        const base64Img = captureCurrentFrameBase64();
+        if (!base64Img) {
+          showToast('Kamerabild wird noch geladen...', 'warn');
+          return;
+        }
+
+        state.isScanning = true;
+        playScanSound();
+        document.getElementById('scan-laser').classList.remove('hidden');
+        document.getElementById('scan-status-text').textContent = 'ANALYSIERE...';
+        document.getElementById('scan-status-text').className = 'text-hudAmber animate-pulse';
+        document.getElementById('btn-scan-label').textContent = 'SCAN LÄUFT...';
+
+        const prompt = `Du bist ein Sci-Fi-Tactical-HUD-Scanner im Stil von Watch Dogs / Terminator.
+Analysiere das Bild und erkenne bis zu 4 markante Personen, Fahrzeuge oder Objekte.
+Gib für jedes Ziel die ungefähre Position in Prozent (x, y = obere linke Ecke 0-90, w, h = Breite/Höhe 10-80) an.
+Schreibe präzise, coole deutsche Details (z.B. Kleidung, Brille, Farbe, Fahrzeugtyp) und eine kurze, witzige taktische Dossier-Notiz auf Deutsch.`;
+
+        const payload = {
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType: 'image/jpeg', data: base64Img } }
+            ]
+          }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                targets: {
+                  type: 'ARRAY',
+                  items: {
+                    type: 'OBJECT',
+                    properties: {
+                      label: { type: 'STRING' },
+                      category: { type: 'STRING', enum: ['PERSON', 'FAHRZEUG', 'OBJEKT'] },
+                      details: { type: 'STRING' },
+                      x: { type: 'NUMBER' },
+                      y: { type: 'NUMBER' },
+                      w: { type: 'NUMBER' },
+                      h: { type: 'NUMBER' },
+                      threat_level: { type: 'STRING', enum: ['NIEDRIG', 'MITTEL', 'UNBEKANNT'] },
+                      dossier_note: { type: 'STRING' }
+                    },
+                    required: ['label', 'category', 'details', 'x', 'y', 'w', 'h', 'threat_level', 'dossier_note']
+                  }
+                }
+              },
+              required: ['targets']
+            }
+          }
+        };
+
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+          const res = await fetchWithBackoff(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) throw new Error('Leere KI-Antwort');
+
+          const parsed = JSON.parse(rawText);
+          const targets = Array.isArray(parsed.targets) ? parsed.targets : [];
+          state.detectedTargets = targets;
+          renderBoundingBoxes(targets);
+          appendDossierLog(targets);
+          playLockSound();
+
+          document.getElementById('target-count').textContent = targets.length;
+          document.getElementById('scan-status-text').textContent = targets.length ? `${targets.length} ZIELE ERFASST` : 'KEIN ZIEL';
+          document.getElementById('scan-status-text').className = 'text-hudGreen';
+        } catch (err) {
+          document.getElementById('scan-status-text').textContent = 'FEHLER';
+          document.getElementById('scan-status-text').className = 'text-hudRed';
+          showToast('KI-Scan fehlgeschlagen – bitte erneut versuchen', 'error');
+        } finally {
+          state.isScanning = false;
+          document.getElementById('scan-laser').classList.add('hidden');
+          document.getElementById('btn-scan-label').textContent = 'ZIEL SCANNEN';
+        }
+      }
+
+      function renderBoundingBoxes(targets) {
+        const layer = document.getElementById('bbox-layer');
+        layer.innerHTML = '';
+
+        targets.forEach((t, idx) => {
+          const x = Math.max(2, Math.min(85, t.x || 15));
+          const y = Math.max(8, Math.min(75, t.y || 20));
+          const w = Math.max(12, Math.min(90 - x, t.w || 25));
+          const h = Math.max(12, Math.min(85 - y, t.h || 25));
+
+          const colorClass = t.category === 'PERSON'
+            ? 'border-hudGreen text-hudGreen'
+            : t.category === 'FAHRZEUG'
+              ? 'border-hudCyan text-hudCyan'
+              : 'border-hudAmber text-hudAmber';
+
+          const box = document.createElement('div');
+          box.className = `target-box absolute border-2 rounded-sm ${colorClass}`;
+          box.style.left = `${x}%`;
+          box.style.top = `${y}%`;
+          box.style.width = `${w}%`;
+          box.style.height = `${h}%`;
+
+          // Callout label above/inside box
+          const labelPos = y < 18 ? 'top-1' : '-top-7';
+          box.innerHTML = `
+            <div class="absolute ${labelPos} left-0 whitespace-nowrap bg-black/80 backdrop-blur-sm border border-current px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-bold tracking-wider shadow-md">
+              #${idx + 1} ${t.category} // ${t.label.toUpperCase()}
+            </div>
+            <div class="absolute bottom-0.5 right-1 text-[8px] bg-black/70 px-1 rounded opacity-90">
+              RISK: ${t.threat_level}
+            </div>
+          `;
+          layer.appendChild(box);
+        });
+      }
+
+      function appendDossierLog(targets) {
+        const logEl = document.getElementById('dossier-log');
+        const timeStr = new Date().toLocaleTimeString('de-DE', { hour12: false });
+
+        if (!targets.length) {
+          const empty = document.createElement('div');
+          empty.className = 'text-emerald-300/60 text-[11px]';
+          empty.textContent = `[${timeStr}] Keine eindeutigen Ziele im Sektor erkannt.`;
+          logEl.prepend(empty);
+          return;
+        }
+
+        targets.forEach((t, idx) => {
+          const badgeColor = t.threat_level === 'MITTEL'
+            ? 'text-hudAmber border-hudAmber/50 bg-hudAmber/10'
+            : t.threat_level === 'UNBEKANNT'
+              ? 'text-hudCyan border-hudCyan/50 bg-hudCyan/10'
+              : 'text-hudGreen border-hudGreen/50 bg-hudGreen/10';
+
+          const card = document.createElement('div');
+          card.className = 'p-2 rounded-lg bg-black/55 border border-hudGreen/25 hover:border-hudCyan/50 transition';
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-0.5">
+              <span class="font-bold text-hudGreen text-[11px] truncate">[${timeStr}] ${t.category}: ${t.label}</span>
+              <span class="shrink-0 px-1.5 py-0.5 rounded border text-[9px] font-bold ${badgeColor}">${t.threat_level}</span>
+            </div>
+            <div class="text-[10px] text-emerald-200/85">DETAILS: ${t.details}</div>
+            <div class="text-[10px] text-hudCyan/90 mt-0.5 italic">&gt; ${t.dossier_note}</div>
+          `;
+          logEl.prepend(card);
+        });
+      }
+
+      document.getElementById('btn-scan-target').addEventListener('click', performOpticalScan);
+      document.getElementById('btn-clear-log').addEventListener('click', () => {
+        document.getElementById('dossier-log').innerHTML = '';
+        document.getElementById('bbox-layer').innerHTML = '';
+        document.getElementById('target-count').textContent = '0';
+      });
+
+      // Auto-Scan Toggle (6s)
+      document.getElementById('btn-auto-scan').addEventListener('click', () => {
+        state.autoScan = !state.autoScan;
+        const dot = document.getElementById('auto-scan-dot');
+        if (state.autoScan) {
+          dot.className = 'w-2 h-2 rounded-full bg-hudGreen animate-ping';
+          showToast('AUTO-SCAN aktiv (alle 6 Sek.)', 'success');
+          performOpticalScan();
+          state.autoScanTimer = setInterval(() => {
+            if (state.mode === 'camera' && !state.isScanning) performOpticalScan();
+          }, 6000);
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+          clearInterval(state.autoScanTimer);
+          showToast('AUTO-SCAN gestoppt', 'info');
+        }
+      });
+
+      // ==================== MODE 2: SIGNAL-RADAR ====================
+      const CATEGORY_META = {
+        'WLAN': { color: '#00e5ff', label: 'WLAN' },
+        'BLUETOOTH': { color: '#00ff88', label: 'BLUETOOTH' },
+        'MOBILFUNK': { color: '#ffb000', label: 'MOBILFUNK' },
+        'SDR-FUNK': { color: '#ff3355', label: 'SDR-FUNK' }
+      };
+
+      // Realistic simulated nearby signals
+      function initSimulatedSignals() {
+        state.signals = [
+          {
+            id: 'WF-01', name: 'FRITZ!Box 7590 AX', category: 'WLAN',
+            freq: '5.180 GHz // CH 36', dbm: -46, baseDbm: -46, distance: 12,
+            angle: 0.7, vendor: 'AVM GmbH', status: 'WPA3-SAE // AKTIV', real: false, pulse: 0
+          },
+          {
+            id: 'WF-02', name: '<HIDDEN_SSID_5G>', category: 'WLAN',
+            freq: '5.500 GHz // CH 100', dbm: -64, baseDbm: -64, distance: 29,
+            angle: 2.3, vendor: 'Ubiquiti Networks', status: 'WPA2-PSK // VERSCHLÜSSELT', real: false, pulse: 0
+          },
+          {
+            id: 'WF-03', name: 'Telekom_FON_Guest', category: 'WLAN',
+            freq: '2.437 GHz // CH 6', dbm: -74, baseDbm: -74, distance: 48,
+            angle: 4.5, vendor: 'Arcadyan Tech', status: 'OPEN // PORTAL', real: false, pulse: 0
+          },
+          {
+            id: 'BT-01', name: 'AirPods Pro (BLE)', category: 'BLUETOOTH',
+            freq: '2.402 GHz // BLE ADV', dbm: -52, baseDbm: -52, distance: 8,
+            angle: 1.4, vendor: 'Apple Inc.', status: 'BEACON // PAIRING OFF', real: false, pulse: 0
+          },
+          {
+            id: 'BT-02', name: 'Govee_H6125_LED', category: 'BLUETOOTH',
+            freq: '2.426 GHz // BLE 5.0', dbm: -61, baseDbm: -61, distance: 19,
+            angle: 3.6, vendor: 'Govee Moments', status: 'GATT // BEREIT', real: false, pulse: 0
+          },
+          {
+            id: 'CELL-01', name: 'Telekom.de 5G NSA', category: 'MOBILFUNK',
+            freq: '3.600 GHz // Band n78', dbm: -81, baseDbm: -81, distance: 76,
+            angle: 5.2, vendor: 'Deutsche Telekom (262-01)', status: 'CELL ID 37081092 // LOCK', real: false, pulse: 0
+          },
+          {
+            id: 'CELL-02', name: 'Vodafone.de LTE', category: 'MOBILFUNK',
+            freq: '800 MHz // Band 20', dbm: -89, baseDbm: -89, distance: 92,
+            angle: 0.2, vendor: 'Vodafone GmbH (262-02)', status: 'PCI 114 // STANDBY', real: false, pulse: 0
+          },
+          {
+            id: 'SDR-01', name: 'Wetterstation-433', category: 'SDR-FUNK',
+            freq: '433.920 MHz // OOK', dbm: -68, baseDbm: -68, distance: 37,
+            angle: 2.9, vendor: 'TFA Dostmann Sensor', status: 'TELEMETRIE: 8.4°C / 71%', real: false, pulse: 0
+          },
+          {
+            id: 'SDR-02', name: 'ADS-B // DLH401 (A350)', category: 'SDR-FUNK',
+            freq: '1090.000 MHz // Mode-S', dbm: -77, baseDbm: -77, distance: 84,
+            angle: 4.1, vendor: 'Lufthansa (ICAO 3C6661)', status: 'FL340 // 462 KTS', real: false, pulse: 0
+          }
+        ];
+      }
+      initSimulatedSignals();
+
+      // Dynamic signal fluctuation every 1.2s
+      setInterval(() => {
+        state.signals.forEach(sig => {
+          const jitter = Math.round((Math.random() - 0.5) * 4);
+          sig.dbm = Math.max(-105, Math.min(-28, sig.baseDbm + jitter));
+          if (sig.category === 'SDR-FUNK' && sig.id === 'SDR-02') {
+            sig.angle = (sig.angle + 0.015) % (Math.PI * 2); // Aircraft slowly moves
+          }
+        });
+        if (state.mode === 'radar') {
+          renderRadarTargetList();
+          if (state.selectedSignalId) {
+            const sig = state.signals.find(s => s.id === state.selectedSignalId);
+            if (sig) populateDossierModal(sig);
+          }
+        }
+      }, 1200);
+
+      // Filter toggles
+      document.querySelectorAll('.radar-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cat = btn.dataset.filter;
+          playTone(760, 0.04, 'sine', 0.03);
+          if (state.radarFilters.has(cat)) {
+            state.radarFilters.delete(cat);
+            btn.classList.add('opacity-35');
+          } else {
+            state.radarFilters.add(cat);
+            btn.classList.remove('opacity-35');
+          }
+          renderRadarTargetList();
+        });
+      });
+
+      // Optional Real Web Bluetooth Scan
+      document.getElementById('btn-real-bt').addEventListener('click', async () => {
+        if (!navigator.bluetooth) {
+          showToast('Web Bluetooth wird von diesem Browser nicht unterstützt (nutze Chrome/Edge)', 'warn');
+          return;
+        }
+        try {
+          playScanSound();
+          const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+          const newSig = {
+            id: `BT-LIVE-${Math.floor(Math.random() * 90 + 10)}`,
+            name: device.name || 'Unbekanntes BT-Gerät',
+            category: 'BLUETOOTH',
+            freq: '2.4 GHz // LIVE BLE',
+            dbm: -48,
+            baseDbm: -48,
+            distance: Math.round(5 + Math.random() * 14),
+            angle: Math.random() * Math.PI * 2,
+            vendor: `ECHTES GERÄT (ID: ${device.id.slice(0, 8)}...)`,
+            status: 'LIVE ERFASST // WEB-BT',
+            real: true,
+            pulse: 1
+          };
+          state.signals.unshift(newSig);
+          state.radarFilters.add('BLUETOOTH');
+          renderRadarTargetList();
+          openDossierModal(newSig);
+          playLockSound();
+          showToast(`Echtes BT-Gerät erfasst: ${newSig.name}`, 'success');
+        } catch (err) {
+          if (err.name !== 'NotFoundError') {
+            showToast('Bluetooth-Scan abgebrochen oder blockiert', 'warn');
+          }
+        }
+      });
+
+      // Radar Canvas Setup & Rendering
+      const radarCanvas = document.getElementById('radar-canvas');
+      const radarContainer = document.getElementById('radar-container');
+      let radarSize = 300;
+
+      function resizeRadarCanvas() {
+        const rect = radarContainer.getBoundingClientRect();
+        radarSize = Math.max(220, Math.min(rect.width - 16, rect.height - 16, 460));
+        const dpr = window.devicePixelRatio || 1;
+        radarCanvas.width = radarSize * dpr;
+        radarCanvas.height = radarSize * dpr;
+        radarCanvas.style.width = `${radarSize}px`;
+        radarCanvas.style.height = `${radarSize}px`;
+        radarCanvas.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', () => {
+        if (state.mode === 'radar') resizeRadarCanvas();
+      });
+
+      function getFilteredSignals() {
+        return state.signals.filter(s => state.radarFilters.has(s.category));
+      }
+
+      function drawRadar() {
+        if (state.mode === 'radar') {
+          const ctx = radarCanvas.getContext('2d');
+          const cx = radarSize / 2;
+          const cy = radarSize / 2;
+          const maxR = (radarSize / 2) - 14;
+
+          ctx.clearRect(0, 0, radarSize, radarSize);
+
+          // Radar background circle
+          ctx.fillStyle = 'rgba(4, 14, 18, 0.92)';
+          ctx.beginPath();
+          ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Concentric range rings (10m, 25m, 50m, 100m)
+          const rings = [
+            { r: 0.25, label: '10m' },
+            { r: 0.50, label: '25m' },
+            { r: 0.75, label: '50m' },
+            { r: 1.00, label: '100m' }
+          ];
+          ctx.strokeStyle = 'rgba(0, 255, 136, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.font = '9px "JetBrains Mono", monospace';
+          ctx.fillStyle = 'rgba(0, 229, 255, 0.6)';
+
+          rings.forEach(ring => {
+            ctx.beginPath();
+            ctx.arc(cx, cy, maxR * ring.r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillText(ring.label, cx + 4, cy - maxR * ring.r + 11);
+          });
+
+          // Crosshair axes
+          ctx.beginPath();
+          ctx.moveTo(cx - maxR, cy);
+          ctx.lineTo(cx + maxR, cy);
+          ctx.moveTo(cx, cy - maxR);
+          ctx.lineTo(cx, cy + maxR);
+          ctx.stroke();
+
+          // Rotating radar sweep wedge
+          state.radarAngle = (state.radarAngle + 0.025) % (Math.PI * 2);
+          const sweepSteps = 22;
+          for (let i = 0; i < sweepSteps; i++) {
+            const a1 = state.radarAngle - (i * 0.035);
+            const a2 = a1 - 0.04;
+            const alpha = (1 - i / sweepSteps) * 0.28;
+            ctx.fillStyle = `rgba(0, 255, 136, ${alpha})`;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.arc(cx, cy, maxR, a2, a1);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Leading sweep line
+          ctx.strokeStyle = '#00ff88';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(state.radarAngle) * maxR, cy + Math.sin(state.radarAngle) * maxR);
+          ctx.stroke();
+
+          // Plot filtered signal blips
+          const visibleSignals = getFilteredSignals();
+          document.getElementById('radar-signal-count').textContent = visibleSignals.length;
+
+          visibleSignals.forEach(sig => {
+            const distRatio = Math.min(0.94, Math.max(0.12, sig.distance / 100));
+            const bx = cx + Math.cos(sig.angle) * (maxR * distRatio);
+            const by = cy + Math.sin(sig.angle) * (maxR * distRatio);
+            sig._px = bx;
+            sig._py = by;
+
+            // Trigger pulse when radar beam sweeps past
+            let diff = Math.abs(state.radarAngle - sig.angle);
+            if (diff > Math.PI) diff = Math.PI * 2 - diff;
+            if (diff < 0.06) {
+              if (sig.pulse < 0.3) playRadarPing();
+              sig.pulse = 1;
+            } else {
+              sig.pulse = Math.max(0, sig.pulse - 0.02);
+            }
+
+            const color = CATEGORY_META[sig.category]?.color || '#00ff88';
+
+            // Pulse ring
+            if (sig.pulse > 0.05) {
+              ctx.strokeStyle = color;
+              ctx.globalAlpha = sig.pulse * 0.8;
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(bx, by, 5 + (1 - sig.pulse) * 14, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.globalAlpha = 1;
+            }
+
+            // Blip core
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(bx, by, sig.id === state.selectedSignalId ? 6 : 4.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Compact distance tag
+            ctx.fillStyle = 'rgba(220, 255, 240, 0.85)';
+            ctx.font = '9px "JetBrains Mono", monospace';
+            ctx.fillText(`${sig.distance}m`, bx + 7, by + 3);
+          });
+
+          // Center unit dot
+          ctx.fillStyle = '#00e5ff';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        requestAnimationFrame(drawRadar);
+      }
+      requestAnimationFrame(drawRadar);
+
+      // Click/Tap on Radar Canvas Blip
+      radarCanvas.addEventListener('click', (e) => {
+        const rect = radarCanvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const visible = getFilteredSignals();
+
+        let closest = null;
+        let minDist = 26;
+        visible.forEach(sig => {
+          const d = Math.hypot((sig._px || 0) - x, (sig._py || 0) - y);
+          if (d < minDist) {
+            minDist = d;
+            closest = sig;
+          }
+        });
+
+        if (closest) {
+          playLockSound();
+          openDossierModal(closest);
+        }
+      });
+
+      // Render Compact Target List
+      function renderRadarTargetList() {
+        const listEl = document.getElementById('radar-target-list');
+        const visible = getFilteredSignals();
+        listEl.innerHTML = '';
+
+        if (!visible.length) {
+          listEl.innerHTML = '<div class="text-emerald-300/50 text-[11px] p-2">Keine Signale für aktive Filter.</div>';
+          return;
+        }
+
+        visible.forEach(sig => {
+          const meta = CATEGORY_META[sig.category];
+          const item = document.createElement('button');
+          item.className = 'w-full text-left p-2 rounded-lg bg-black/50 hover:bg-black/80 border border-emerald-500/20 hover:border-hudCyan/60 transition flex items-center justify-between gap-2 active:scale-[0.99]';
+          item.innerHTML = `
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${meta.color}"></span>
+                <span class="font-bold text-xs text-emerald-100 truncate">${sig.name}</span>
+                ${sig.real ? '<span class="px-1 rounded bg-hudGreen/20 text-hudGreen text-[8px] font-bold">LIVE</span>' : ''}
+              </div>
+              <div class="text-[10px] text-emerald-300/65 truncate">${sig.category} // ${sig.freq}</div>
+            </div>
+            <div class="shrink-0 text-right">
+              <div class="text-xs font-bold" style="color:${meta.color}">${sig.distance}m</div>
+              <div class="text-[10px] text-emerald-300/75">${sig.dbm} dBm</div>
+            </div>
+          `;
+          item.addEventListener('click', () => {
+            playLockSound();
+            openDossierModal(sig);
+          });
+          listEl.appendChild(item);
+        });
+      }
+      renderRadarTargetList();
+
+      // ==================== SIGNAL DOSSIER MODAL ====================
+      const dossierModal = document.getElementById('dossier-modal');
+      const dossierModalBody = document.getElementById('dossier-modal-body');
+
+      function populateDossierModal(sig) {
+        const meta = CATEGORY_META[sig.category];
+        const strengthPct = Math.max(5, Math.min(100, Math.round(((sig.dbm + 105) / 75) * 100)));
+
+        dossierModalBody.innerHTML = `
+          <div class="flex items-center justify-between border-b border-emerald-500/20 pb-2">
+            <div>
+              <div class="text-[10px] text-emerald-400/70">TARGET ID: ${sig.id}</div>
+              <div class="text-sm font-bold text-white">${sig.name}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold border" style="color:${meta.color}; border-color:${meta.color}">
+              ${sig.category}
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div class="p-2 rounded bg-black/50 border border-emerald-500/20">
+              <div class="text-[9px] text-emerald-400/60">FREQUENZ / KANAL</div>
+              <div class="text-[11px] font-semibold text-hudCyan">${sig.freq}</div>
+            </div>
+            <div class="p-2 rounded bg-black/50 border border-emerald-500/20">
+              <div class="text-[9px] text-emerald-400/60">GESCHÄTZTE DISTANZ</div>
+              <div class="text-[11px] font-semibold text-hudGreen">~${sig.distance} METER</div>
+            </div>
+          </div>
+
+          <div class="p-2.5 rounded bg-black/50 border border-emerald-500/20 space-y-1.5">
+            <div class="flex justify-between text-[10px]">
+              <span class="text-emerald-400/70">SIGNALSTÄRKE (RSSI)</span>
+              <span class="font-bold text-hudGreen">${sig.dbm} dBm (${strengthPct}%)</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full transition-all duration-500" style="width:${strengthPct}%; background:${meta.color}"></div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5 text-[11px]">
+            <div class="flex justify-between">
+              <span class="text-emerald-400/70">HERSTELLER / INFO:</span>
+              <span class="text-emerald-100 text-right">${sig.vendor}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-emerald-400/70">STATUS:</span>
+              <span class="text-hudAmber text-right font-semibold">${sig.status}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-emerald-400/70">DATENQUELLE:</span>
+              <span class="${sig.real ? 'text-hudGreen' : 'text-emerald-300/70'} text-right">
+                ${sig.real ? 'LIVE WEB-BLUETOOTH' : 'SIMULIERTER TELEMETRIE-FEED'}
+              </span>
+            </div>
+          </div>
+        `;
+      }
+
+      function openDossierModal(sig) {
+        state.selectedSignalId = sig.id;
+        populateDossierModal(sig);
+        dossierModal.classList.remove('hidden');
+      }
+
+      function closeDossierModal() {
+        state.selectedSignalId = null;
+        dossierModal.classList.add('hidden');
+      }
+
+      document.getElementById('btn-close-dossier').addEventListener('click', closeDossierModal);
+      dossierModal.addEventListener('click', (e) => {
+        if (e.target === dossierModal) closeDossierModal();
+      });
+
+      // ==================== INIT ====================
+      window.addEventListener('load', () => {
+        startCamera();
+      });
+    })();
+  </script>
+</body>
+</html>
